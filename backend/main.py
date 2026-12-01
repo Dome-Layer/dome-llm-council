@@ -86,7 +86,7 @@ def _persist_governance_event(config: CouncilConfig, event_dict: dict) -> None:
         db.table("governance_events").insert(row).execute()
         logger.info("governance_event_persisted")
     except Exception as exc:
-        logger.warning("governance_persist_failed error=%s", exc)
+        logger.warning("governance_persist_failed", error=str(exc))
 
 
 _config: Optional[CouncilConfig] = None
@@ -96,7 +96,7 @@ _config: Optional[CouncilConfig] = None
 async def lifespan(app: FastAPI):
     global _config
     _config = build_council_config()
-    logger.info("Council config loaded, synthesiser: %s", type(_config.synthesizer).__name__)
+    logger.info("council_config_loaded", synthesiser=type(_config.synthesizer).__name__)
     yield
 
 
@@ -281,7 +281,7 @@ async def save_deliberation(
         db.table("deliberations").insert(row).execute()
         return {"saved": True, "saved_at": now}
     except Exception as exc:
-        logger.error("save_deliberation_failed error=%s", exc)
+        logger.error("save_deliberation_failed", error=str(exc))
         raise HTTPException(status_code=500, detail="Failed to save deliberation")
 
 
@@ -303,7 +303,7 @@ async def list_deliberations(req: Request, user: dict = Depends(get_current_user
         )
         return {"deliberations": result.data}
     except Exception as exc:
-        logger.error("list_deliberations_failed error=%s", exc)
+        logger.error("list_deliberations_failed", error=str(exc))
         raise HTTPException(status_code=500, detail="Failed to list deliberations")
 
 
@@ -322,5 +322,5 @@ async def delete_deliberation_endpoint(
             "user_id", user_id
         ).execute()
     except Exception as exc:
-        logger.error("delete_deliberation_failed error=%s", exc)
+        logger.error("delete_deliberation_failed", error=str(exc))
         raise HTTPException(status_code=500, detail="Failed to delete deliberation")
