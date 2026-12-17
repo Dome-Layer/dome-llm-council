@@ -72,8 +72,9 @@ Copy `backend/.env.example` and fill in real values. Never commit the `.env` fil
 | `OPENAI_API_KEY` | ✅ | OpenAI API key — used for GPT-4o (Critical Advisor) |
 | `GEMINI_MODEL` | optional | Model for the Gemini council member. Default: `gemini-3.8-flash`. On server errors the provider falls back to `gemini-3.5-flash-lite` |
 | `SYNTHESIZER_MODEL` | optional | Model that writes the final verdict. Default: `claude-opus-4-6`. Prefix determines provider: `claude` → Anthropic, `gemini` → Google, anything else → OpenAI |
-| `SUPABASE_URL` | optional | Supabase project URL. If absent, governance persistence and auth are disabled and the tool runs stateless |
+| `SUPABASE_URL` | ✅ | Supabase project URL, used to check sign-in. Without it every deliberation is refused and no governance event is saved |
 | `SUPABASE_SERVICE_ROLE_KEY` | optional | Supabase service role key used for auth verification and DB writes. Required when `SUPABASE_URL` is set |
+| `AGENT_FLOW_SERVICE_KEY` | for Agent Flow | Shared secret Agent Flow sends as `X-Service-Key` to `POST /deliberate/sync`. Without it that endpoint refuses every call |
 
 ### Frontend — `frontend/.env.local`
 

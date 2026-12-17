@@ -1,4 +1,5 @@
 import hashlib
+import hmac
 import json
 import os
 from contextlib import asynccontextmanager
@@ -28,9 +29,8 @@ logger = get_logger(__name__)
 
 
 # Per-IP rate limiter. /deliberate runs up to 7 LLM calls per request, so the
-# default ceiling here is intentionally tight; the audit pegs the cost burn
-# vector for this endpoint specifically. Per-user tiers (more generous for
-# authenticated users) will land alongside the dome-auth extraction in P1.
+# default ceiling here is intentionally tight. It sits on top of the sign-in
+# requirement, it does not replace it.
 limiter = Limiter(key_func=get_remote_address)
 
 
@@ -148,11 +148,16 @@ async def health() -> dict:
 
 @app.post("/deliberate")
 @limiter.limit("6/minute")  # 1 request per 10s per IP
-async def deliberate(request: Request, body: DeliberationRequest) -> EventSourceResponse:
+async def deliberate(
+    request: Request,
+    body: DeliberationRequest,
+    user: dict = Depends(get_current_user),
+) -> EventSourceResponse:
+    """Run a deliberation for a signed-in user and stream it as SSE."""
     if _config is None:
         raise HTTPException(status_code=503, detail="Council not initialised")
 
-    user_id = optional_user_id(request)
+    user_id = user["user_id"]
     logger.info(
         "deliberate_request",
         user_id=user_id,
@@ -176,8 +181,7 @@ async def deliberate(request: Request, body: DeliberationRequest) -> EventSource
                 try:
                     parsed = json.loads(payload)
                     if parsed.get("type") == "governance_event":
-                        if user_id:
-                            parsed["user_id"] = user_id
+                        parsed["user_id"] = user_id
                         _persist_governance_event(_config, parsed)
                 except Exception:
                     pass
@@ -189,15 +193,16 @@ async def deliberate(request: Request, body: DeliberationRequest) -> EventSource
 
 
 def _require_service(request: Request) -> None:
-    """Gate service-to-service callers (the P5 agent-flow shim). When
-    AGENT_FLOW_SERVICE_KEY is configured, a matching X-Service-Key header is
-    required; when unset (local dev) the endpoint stays open like /deliberate."""
+    """Gate service-to-service callers (the P5 agent-flow shim): the X-Service-Key
+    header must match AGENT_FLOW_SERVICE_KEY. Fails closed, so with no key
+    configured every call is refused, local development included."""
     expected = os.getenv("AGENT_FLOW_SERVICE_KEY", "")
-    if expected and request.headers.get("X-Service-Key") != expected:
+    provided = request.headers.get("X-Service-Key", "")
+    if not expected or not hmac.compare_digest(provided.encode(), expected.encode()):
         raise HTTPException(status_code=401, detail="Invalid service key")
 
 
-@app.post("/deliberate/sync")
+@app.post("/deliberate/sync", dependencies=[Depends(_require_service)])
 @limiter.limit("6/minute")
 async def deliberate_sync(request: Request, body: DeliberationRequest) -> dict:
     """Non-streaming sibling of /deliberate for service callers (n8n via the
@@ -206,7 +211,6 @@ async def deliberate_sync(request: Request, body: DeliberationRequest) -> dict:
     (X-Workflow-Run-Id) so P6 can group it into the cross-tool timeline."""
     if _config is None:
         raise HTTPException(status_code=503, detail="Council not initialised")
-    _require_service(request)
 
     workflow_run_id = request.headers.get("X-Workflow-Run-Id")
     user_id = optional_user_id(request)
