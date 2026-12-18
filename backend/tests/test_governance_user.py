@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from starlette.requests import Request
 
 import main
-from auth import optional_user_id
+from auth import get_current_user, optional_user_id
 
 USER_ID = "6f1d2c3b-0000-4000-8000-000000000002"
 
@@ -23,9 +23,9 @@ def _request(headers: list[tuple[bytes, bytes]]) -> Request:
 
 def test_signed_in_deliberation_records_user():
     persisted: list[dict] = []
+    main.app.dependency_overrides[get_current_user] = lambda: {"user_id": USER_ID, "email": None}
     with (
         patch.object(main, "run_deliberation", _fake_deliberation),
-        patch.object(main, "optional_user_id", return_value=USER_ID),
         patch.object(main, "_persist_governance_event", lambda _c, e: persisted.append(e)),
         TestClient(main.app) as client,
     ):
@@ -34,6 +34,7 @@ def test_signed_in_deliberation_records_user():
             json={"question": "Should we renew the supplier contract?"},
             headers={"Authorization": "Bearer signed-in"},
         )
+    main.app.dependency_overrides.clear()
     assert response.status_code == 200
     assert [e.get("user_id") for e in persisted] == [USER_ID]
 

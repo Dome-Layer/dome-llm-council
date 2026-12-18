@@ -39,7 +39,10 @@ def get_current_user(request: Request) -> dict:
 
 
 def optional_user_id(request: Request) -> Optional[str]:
-    """The signed-in caller's user id on routes that also allow anonymous use, else None.
+    """The signed-in caller's user id on the service route, else None.
+
+    For ``/deliberate/sync`` only, where the service key is the gate and there may
+    be no user. Never use it as the only check on a route: it lets everyone in.
 
     Same local verification as ``get_current_user``. It replaced a live
     ``auth.get_user`` round trip whose failures were swallowed, so every
